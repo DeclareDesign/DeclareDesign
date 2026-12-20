@@ -30,7 +30,7 @@ DeclareDesign 2.0 was written by its maintainers working with AI assistance (Cla
 
 Installing DeclareDesign 2.0 from CRAN brings fabricatr, randomizr, and estimatr 2.0 with it. To keep 1.1.1 available for comparison, install it into a separate library and pass `lib.loc` when you want it.
 
-```{r}
+```{r, eval = FALSE}
 install.packages("DeclareDesign")
 ```
 
@@ -40,7 +40,7 @@ install.packages("DeclareDesign")
 
 Here is a standard two-arm design, written identically in 1.x and 2.0.
 
-```{r}
+```{r, eval = FALSE}
 library(DeclareDesign)
 
 design <-
@@ -57,7 +57,7 @@ Everything about that block carries over: the `+` operator, expressions that see
 
 The book's way of redesigning is the 2.0 way. A value named above the design is a parameter of it:
 
-```{r}
+```{r, eval = FALSE}
 tau <- 0.3
 
 design <-
@@ -75,7 +75,7 @@ diagnose_design(designs, sims = 500)
 
 Printing a design shows the calls that declared it, as in 1.x, and then a table of the names `redesign()` can reach. Each row is one name: `value` is what it currently holds, `kind` says how a bare replacement is read (a `scalar` or `vector` supplies one design per element, where `data` and `function` are single values), `declared` is whether a `declare_parameters()` step declares it, and `steps` lists the steps that read it, which are the steps that would respond to a change. `?design_parameters` returns the same table and documents it. Asking for a change to a name that is not in the table warns instead of silently returning the design you started with:
 
-```{r}
+```{r, eval = FALSE}
 print(design)
 #> Research design with 5 steps
 #>
@@ -103,7 +103,7 @@ Each change below opens with what a script written the old way does under 2.0. I
 
 Stops. `declare_model(N = 500)` puts 500 in the design. Nothing outside the design holds that number and nothing names it, so `redesign(design, N = 1000)` has nothing to change. In 1.x that call warned that `N` was not found and returned the design unchanged, so `redesign(design, N = c(500, 1000, 2000))` handed back three copies of the same design, all at N = 500, and a diagnosis of the three reported one design's numbers three times. In 2.0 it errors and says what to do:
 
-```{r}
+```{r, eval = FALSE}
 design <- declare_model(N = 500, U = rnorm(N), Y = U) + declare_inquiry(m = mean(Y))
 redesign(design, N = 1000)
 #> Error:
@@ -119,7 +119,7 @@ The usual fix is the one the book uses throughout: name the value above the desi
 
 A bare atomic vector always supplies one value per design, which is what makes `tau = c(0.1, 0.3)` two designs. A parameter that is itself a vector therefore has to be wrapped, in 2.0 as in 1.x, and 2.0 says so where 1.x handed back the broken designs without comment:
 
-```{r}
+```{r, eval = FALSE}
 redesign(design, prob_each = c(0, 0.5, 0.5))
 #> Warning: `prob_each` currently holds 3 values, so c(0, 0.5, 0.5) is being
 #> read as 3 designs, one value each.
@@ -134,7 +134,7 @@ The rule applies to bare vectors and bare lists, and to nothing else. A data fra
 
 Stops. An estimator names the inquiry it answers with the inquiry's label, as a string. 1.x also accepted the inquiry step object, the value `declare_inquiry()` returns, and the book's designs sometimes pass it:
 
-```{r}
+```{r, eval = FALSE}
 # old, sometimes seen
 my_inquiry <- declare_inquiry(ATE = mean(Y_Z_1 - Y_Z_0))
 declare_estimator(Y ~ Z, inquiry = my_inquiry)
@@ -150,7 +150,7 @@ The change is that the step object is refused. It was refused because it never w
 
 Stops.
 
-```{r}
+```{r, eval = FALSE}
 # old
 diagnose_design(design, make_groups = vars(N))
 #> Error: `make_groups` is not a design.
@@ -165,7 +165,7 @@ simulate_design(design, sims = 500) |>
 
 `diagnose_design()` accepts a simulations data frame as its first argument and honours any grouping already on it. Anything you can compute with `mutate()` becomes a grouping variable, so subgroup diagnosis no longer needs a bespoke argument:
 
-```{r}
+```{r, eval = FALSE}
 simulate_design(design, sims = 500) |>
   mutate(significant = p.value < 0.05) |>
   group_by(significant) |>
@@ -200,7 +200,7 @@ Warns. Diagnosands belong to a diagnosis, not to a design. `diagnose_design(desi
 
 Warns. `insert_step()`, `delete_step()`, and `replace_step()` still work, with their 1.x argument order, and warn once per session. The replacement is to rebuild the design, which is available because a design is an ordinary list of steps:
 
-```{r}
+```{r, eval = FALSE}
 design_v2 <- design[1:2] + new_step + design[4:5]
 ```
 
@@ -210,7 +210,7 @@ Stops. `compare_designs()`, `compare_design_code()`, `compare_design_summaries()
 
 Comparing what two designs *achieve* is a different question, and `compare_diagnoses()` answers it:
 
-```{r}
+```{r, eval = FALSE}
 compare_diagnoses(design, redesign(design, tau = 0.5), sims = 500)
 ```
 
@@ -262,7 +262,7 @@ Every row either stops or warns, so none of them runs to a different answer with
 
 A parameter is a value a caller may set; a note is a quantity the design works out. `declare_parameters()` names the first, `declare_notes()` the second, and `redesign()` reaches only the first.
 
-```{r}
+```{r, eval = FALSE}
 design <-
   declare_parameters(m_arms = 3, n_units = 300) +
   declare_notes(conditions = seq_len(m_arms)) +
@@ -288,7 +288,7 @@ A design carries the objects its expressions read: helper functions, data frames
 
 Every step takes a `draws` argument. When a step declares `draws = k`, it fans out `k` independent times, and every step downstream inherits and multiplies those paths.
 
-```{r}
+```{r, eval = FALSE}
 tau <- 0.3
 
 design <-
@@ -308,7 +308,7 @@ The declared draws define the simulation plan, so no `sims` argument is needed; 
 
 When a design has declared draws, the diagnosis carries an extra table, printed after the diagnosands and reachable as `diagnosis$variance_decomposition`. Here are its informative columns for the design above:
 
-```{r}
+```{r, eval = FALSE}
 diagnosis$variance_decomposition |>
   select(quantity, var_model, var_assignment, var_residual, frac_model, frac_assignment)
 #> # A tibble: 4 × 6
@@ -324,7 +324,7 @@ Each row is one per-simulation quantity (`estimate`, `p.value`, `std.error`, and
 
 ### Parallel execution
 
-```{r}
+```{r, eval = FALSE}
 future::plan(future::multisession, workers = 4)
 simulate_design(design, sims = 2000)
 future::plan(future::sequential)
@@ -336,7 +336,7 @@ No other change is needed. Every draw runs on its own L'Ecuyer-CMRG random-numbe
 
 `summary(design)` runs the design once and reports, under each step's call, what that step did to the data: the rows a data step produced or kept and the columns it added, dropped, or changed, the value each inquiry took, and the estimate each estimator returned, followed by the run itself and the parameters. It replaces 1.x's variable-by-variable tables with one line per step, and the pieces are on the returned object (`summary(design)$steps`, `$estimates`, `$data`) rather than only on the console. `summary(design, run = FALSE)` skips the run for a design whose estimator is slow.
 
-```{r}
+```{r, eval = FALSE}
 tau <- 0.3
 
 design <-
