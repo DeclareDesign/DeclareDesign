@@ -182,3 +182,33 @@ test_that("three levels of nesting simulate", {
   sim <- simulate_design(design)
   expect_equal(max(sim$sim_ID), 3L * 2L * 4L)
 })
+
+test_that("nested draws match an estimate to the estimand with its own label", {
+  by_level <- function(data) {
+    tibble::tibble(level = c("A", "B"), value = data$X[1] + c(0, 10))
+  }
+  design <-
+    declare_model(N = 2, X = rnorm(1), draws = 2) +
+    declare_inquiry(handler = function(data, inquiry) {
+      dplyr::mutate(by_level(data), inquiry = inquiry, estimand = value,
+                    .keep = "unused")
+    }, inquiry = "Q") +
+    declare_assignment(Z = sample(0:1), draws = 3) +
+    declare_estimator(handler = function(data) {
+      dplyr::rename(by_level(data), estimate = value)
+    }, inquiry = "Q")
+  sim <- simulate_design(design)
+
+  expect_true("level" %in% attr(sim, "matched_on"))
+  expect_equal(nrow(sim), 2L * 3L * 2L)
+  expect_equal(sim$estimate, sim$estimand)
+  expect_equal(dplyr::count(sim, level)$n, c(6L, 6L))
+
+  diagnosis <- diagnose_design(
+    dplyr::group_by(sim, level),
+    diagnosands = declare_diagnosands(bias = mean(estimate - estimand)),
+    bootstrap_sims = 0
+  )
+  expect_equal(diagnosis$diagnosands$bias, c(0, 0))
+  expect_equal(diagnosis$diagnosands$n_sims, c(6L, 6L))
+})

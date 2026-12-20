@@ -504,11 +504,13 @@ merge_estimates_inquiries_nested <- function(estimates, inquiries,
   if (nrow(estimates) == 0 && nrow(inquiries) == 0) return(tibble::tibble())
   if (nrow(estimates) == 0) return(tibble::as_tibble(inquiries))
   if (nrow(inquiries) == 0) return(tibble::as_tibble(estimates))
-  base_keys <- intersect(c("design", "inquiry"), names(estimates))
-  base_keys <- intersect(base_keys, names(inquiries))
-  draw_keys <- intersect(inquiry_draw_cols, names(estimates))
-  draw_keys <- intersect(draw_keys, names(inquiries))
-  join_cols <- c(base_keys, draw_keys)
+  # Match on every column the two tables share, as the flat merge does, so a
+  # label such as `level` that both carry keeps an estimate with its own
+  # estimand. `sim_ID` is excluded: each table numbers its own draw
+  # combinations, and an inquiry upstream of a fan-out has fewer of them.
+  shared <- intersect(names(estimates), names(inquiries))
+  draw_keys <- intersect(inquiry_draw_cols, shared)
+  join_cols <- c(setdiff(shared, c("sim_ID", draw_keys)), draw_keys)
   result <- if (length(join_cols) == 0) {
     dplyr::cross_join(tibble::as_tibble(estimates),
                       tibble::as_tibble(inquiries),
