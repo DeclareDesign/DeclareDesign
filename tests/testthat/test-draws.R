@@ -212,3 +212,23 @@ test_that("nested draws match an estimate to the estimand with its own label", {
   expect_equal(diagnosis$diagnosands$bias, c(0, 0))
   expect_equal(diagnosis$diagnosands$n_sims, c(6L, 6L))
 })
+
+test_that("nested draws keep an inquiry no estimator targets", {
+  design <-
+    declare_model(N = 20, U = rnorm(N), potential_outcomes(Y ~ U + Z),
+                  draws = 3) +
+    declare_inquiry(ATE = mean(Y_Z_1 - Y_Z_0), other = mean(Y_Z_1)) +
+    declare_assignment(Z = complete_ra(N), draws = 2) +
+    declare_measurement(Y = reveal_outcomes(Y ~ Z)) +
+    declare_estimator(Y ~ Z, inquiry = "ATE")
+  sim <- simulate_design(design)
+
+  other <- dplyr::filter(sim, inquiry == "other")
+  expect_equal(nrow(other), 3L)
+  expect_true(all(is.na(other$estimator)))
+  expect_equal(nrow(dplyr::filter(sim, inquiry == "ATE")), 3L * 2L)
+
+  diagnosis <- diagnose_design(sim, bootstrap_sims = 0)$diagnosands
+  expect_setequal(diagnosis$inquiry, c("ATE", "other"))
+  expect_equal(diagnosis$n_sims[diagnosis$inquiry == "other"], 3L)
+})

@@ -516,7 +516,9 @@ merge_estimates_inquiries_nested <- function(estimates, inquiries,
                       tibble::as_tibble(inquiries),
                       suffix = c("", ".inquiry"))
   } else {
-    dplyr::left_join(
+    # A full join, as in the flat merge: an inquiry no estimator targets keeps
+    # its own row with an NA estimator rather than being dropped.
+    dplyr::full_join(
       tibble::as_tibble(estimates),
       tibble::as_tibble(inquiries),
       by = join_cols,

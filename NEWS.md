@@ -4,6 +4,7 @@
 * Parallel simulation attaches the main session's packages on each worker in the order that reproduces the main session's masking. Workers attached them in `search()` order, which put the package the main session had underneath on top, so a design reading `select()` with MASS and dplyr both attached ran MASS's in one process and dplyr's in the other.
 * `tidy.diagnosis()` no longer fails when a redesign parameter is named `alpha`: the interval level was read as the `alpha` column inside `summarize()`, so `conf.low` and `conf.high` came back one per row and dplyr 1.2 errored.
 * Nested simulation (a step with `draws =`) matches each estimate to its estimand on every column the two share, as flat simulation does. It matched only on the inquiry and the draw columns, so an inquiry and estimator that both return several rows labeled by another column (such as `level`) were crossed: each estimate was paired with every row's estimand, the row count doubled, and a perfect estimator showed bias of -5 and +5 and RMSE of 7.07 in an example where flat simulation correctly gave 0.
+* Nested simulation keeps an inquiry that no estimator targets, as flat simulation does: it appears once per draw of the steps above it, with an `NA` estimator and an `NA` `sim_ID` (its own draw is in `sim_ID.inquiry`), and is reported in the diagnosis. The nested merge was a left join and dropped it.
 
 # DeclareDesign 2.0.0
 
