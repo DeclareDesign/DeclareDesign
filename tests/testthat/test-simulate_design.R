@@ -113,3 +113,14 @@ test_that("a parameter does not overwrite a column the simulation already report
   expect_gt(mean(sims$estimand[sims$design == "estimand = 0.9"]),
             mean(sims$estimand[sims$design == "estimand = 0.3"]))
 })
+
+test_that("designs given the same label are all simulated", {
+  a <- declare_model(N = 1, X = 1) + declare_inquiry(Q = mean(X))
+  b <- declare_model(N = 1, X = 2) + declare_inquiry(Q = mean(X))
+  sims <- simulate_design(same = a, same = b, sims = 2)
+  expect_equal(sims$design, c("same", "same", "same.1", "same.1"))
+  expect_equal(sims$estimand, c(1, 1, 2, 2))
+  expect_setequal(unique(simulate_design(a, a, sims = 1)$design), c("a", "a.1"))
+  expect_setequal(unique(simulate_design(design_2 = a, a + NULL, sims = 1)$design),
+                  c("design_2", "design_2.1"))
+})

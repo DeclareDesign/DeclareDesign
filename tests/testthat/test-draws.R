@@ -232,3 +232,23 @@ test_that("nested draws keep an inquiry no estimator targets", {
   expect_setequal(diagnosis$inquiry, c("ATE", "other"))
   expect_equal(diagnosis$n_sims[diagnosis$inquiry == "other"], 3L)
 })
+
+test_that("nested draws warn when the match multiplies rows", {
+  design <-
+    declare_model(N = 2, draws = 2) +
+    declare_inquiry(handler = tibble::tibble, inquiry = "Q",
+                    level = c("A", "A", "B"), estimand = c(0, 1, 10)) +
+    declare_estimator(handler = function(data) {
+      data.frame(level = c("A", "A", "B"), estimate = c(0, 1, 10))
+    }, inquiry = "Q")
+  expect_warning(simulate_design(design), "multiplied the rows")
+})
+
+test_that("nested draws warn when an estimator names a missing inquiry", {
+  design <-
+    declare_model(N = 2, X = rnorm(N), draws = 2) +
+    declare_inquiry(mu = mean(X)) +
+    declare_estimator(handler = function(data) data.frame(estimate = 1),
+                      inquiry = "typo_inquiry_nested")
+  expect_warning(simulate_design(design), "no inquiry step produced")
+})

@@ -194,14 +194,13 @@ flatten_designs <- function(raw) {
                                   "add_grouping_variables")) {
       stop_not_a_design(item, nm)
     }
-    if (inherits(item, "design")) {
+    if (inherits(item, "design") || inherits(item, "design_step")) {
       label <- if (!is.null(nm) && nzchar(nm)) nm else
         paste0("design_", length(out) + 1L)
-      out[[label]] <- item
-    } else if (inherits(item, "design_step")) {
-      label <- if (!is.null(nm) && nzchar(nm)) nm else
-        paste0("design_", length(out) + 1L)
-      out[[label]] <- construct_design(wrap_step(item))
+      if (inherits(item, "design_step")) {
+        item <- construct_design(wrap_step(item))
+      }
+      out[[unique_label(label, names(out))]] <- item
     } else if (is.list(item) && !is.data.frame(item)) {
       sub <- flatten_designs(item)
       if (length(sub) > 0) {
@@ -212,11 +211,7 @@ flatten_designs <- function(raw) {
           names(sub) <- paste0(nm, "_", sub_names)
         }
         for (k in names(sub)) {
-          label <- k
-          if (label %in% names(out)) {
-            label <- make.unique(c(names(out), label))[length(out) + 1L]
-          }
-          out[[label]] <- sub[[k]]
+          out[[unique_label(k, names(out))]] <- sub[[k]]
         }
       }
     } else {
@@ -224,6 +219,18 @@ flatten_designs <- function(raw) {
     }
   }
   out
+}
+
+#' Make a design label unique among those already taken
+#'
+#' Assigning to a taken name would overwrite that design, so
+#' `simulate_design(same = a, same = b)` used to simulate only `b`.
+#'
+#' @keywords internal
+#' @noRd
+unique_label <- function(label, taken) {
+  if (!label %in% taken) return(label)
+  make.unique(c(taken, label))[length(taken) + 1L]
 }
 
 #' Refuse an argument that is not a design
@@ -504,6 +511,7 @@ merge_estimates_inquiries_nested <- function(estimates, inquiries,
   if (nrow(estimates) == 0 && nrow(inquiries) == 0) return(tibble::tibble())
   if (nrow(estimates) == 0) return(tibble::as_tibble(inquiries))
   if (nrow(inquiries) == 0) return(tibble::as_tibble(estimates))
+  warn_unmatched_inquiries(estimates, inquiries)
   # Match on every column the two tables share, as the flat merge does, so a
   # label such as `level` that both carry keeps an estimate with its own
   # estimand. `sim_ID` is excluded: each table numbers its own draw
@@ -526,6 +534,7 @@ merge_estimates_inquiries_nested <- function(estimates, inquiries,
       relationship = "many-to-many"
     )
   }
+  warn_multiplied_rows(estimates, inquiries, result, join_cols)
   attr(result, "matched_on") <- join_cols
   result
 }
