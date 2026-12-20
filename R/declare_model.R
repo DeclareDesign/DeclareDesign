@@ -78,10 +78,13 @@ make_fabricate_step <- function(dots, id_label_na = FALSE) {
     # `ID_label = NA` at each of those four call sites. It was forced above and
     # then never passed on, so the flag was inert and those steps avoided a
     # stray ID column only because they always run with data already in hand.
-    fabricatr::fabricate_with_dots(
-      data = data,
-      dots = rest,
-      ID_label = if (id_label_na) NA else "ID"
+    #
+    # `call_fabricate_with_dots()` lifts a declared `ID_label` out of the dots,
+    # as the `handler = fabricate` branch above does. Left in the dots it was
+    # made a column holding the label, beside a default `ID`.
+    call_fabricate_with_dots(
+      data, rest,
+      default_id_label = if (id_label_na) NA else "ID"
     )
   }
 }
@@ -243,8 +246,7 @@ make_sampling_step <- function(dots, filter_quo) {
     }
     # A sampling step never appends a row id, the same as the handler branch
     # above and the same as 1.x's `fabricate(data = data, ..., ID_label = NA)`.
-    data <- fabricatr::fabricate_with_dots(data = data, dots = rest,
-                                            ID_label = NA)
+    data <- call_fabricate_with_dots(data, rest, default_id_label = NA)
     if (!is.null(filter_quo)) {
       keep <- rlang::eval_tidy(filter_quo, data = data)
       data <- data[!is.na(keep) & keep, , drop = FALSE]

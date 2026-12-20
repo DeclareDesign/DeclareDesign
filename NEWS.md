@@ -8,6 +8,7 @@
 * `diagnose_design()` bootstraps each design on its own resampling unit: `sim_ID` for a flat design and its outermost draw column for a nested one. It used a single key for the whole table, the first draw column of any design, so when a flat design was diagnosed together with a nested one every row of the flat design shared one `NA` key: its rows were drawn all together or not at all, its standard errors came out as zero, and it was missing from about a third of the bootstrap replicates. A design with fewer than two units now gets `NA` standard errors rather than zero. A diagnosis of a single design gives the same numbers as before.
 * Nested simulation gives the warnings flat simulation gives when an estimator names an inquiry no step produced and when matching estimates to inquiries multiplies rows.
 * `simulate_design()` and `diagnose_design()` keep every design when two share a label, renaming the later one (`same`, `same.1`) as a list of designs already did. `simulate_design(same = a, same = b)` simulated only `b`, and `simulate_design(a, a)` only one copy.
+* `declare_model(ID_label = "person")` names the id column `person`, as `declare_model(handler = fabricate, ID_label = "person")` already did. Without the explicit handler, `ID_label` was made a data column holding `"person"`, beside a default `ID`. `declare_sampling()` likewise no longer turns an `ID_label` argument into a column.
 
 # DeclareDesign 2.0.0
 
