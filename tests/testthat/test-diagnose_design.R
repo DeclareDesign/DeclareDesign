@@ -354,3 +354,43 @@ test_that("a nested design with no estimates has no variance decomposition", {
   expect_null(diag$variance_decomposition)
   expect_equal(get_diagnosands(diag)$m, 0.3)
 })
+
+test_that("combined designs are each bootstrapped on their own units", {
+  flat <- declare_model(N = 1, X = rnorm(1)) + declare_inquiry(Q = mean(X))
+  nested <-
+    declare_model(N = 1, X = rnorm(1), draws = 3) +
+    declare_measurement(W = X + rnorm(1), draws = 2) +
+    declare_inquiry(Q = mean(W))
+  diagnosands <- declare_diagnosands(
+    avg = mean(estimand),
+    rows = length(estimand),
+    whole_worlds = all(table(model_draw) %% 2 == 0)
+  )
+
+  for (order in list(c("flat", "nested"), c("nested", "flat"))) {
+    designs <- list(flat = flat, nested = nested)[order]
+    sims <- suppressWarnings(simulate_design(!!!designs, sims = 8))
+    diagnosis <- diagnose_design(sims, diagnosands = diagnosands,
+                                 bootstrap_sims = 40)
+    reps <- diagnosis$bootstrap_replicates
+
+    expect_equal(as.vector(table(reps$design)[c("flat", "nested")]), c(40L, 40L))
+    expect_true(all(reps$rows[reps$design == "flat"] == 8L))
+    expect_true(all(reps$rows[reps$design == "nested"] == 6L))
+    expect_true(all(reps$whole_worlds[reps$design == "nested"]))
+    se <- diagnosis$diagnosands$`se(avg)`
+    expect_true(all(se > 0))
+  }
+})
+
+test_that("a design with a single unit gets no bootstrap standard error", {
+  sims <- data.frame(design = c("one", rep("many", 5)),
+                     sim_ID = c(1L, 1:5), inquiry = "Q",
+                     estimand = c(0, 1, 2, 3, 4, 5))
+  diagnosis <- diagnose_design(sims, bootstrap_sims = 20,
+                               diagnosands = declare_diagnosands(avg = mean(estimand)))
+  se <- stats::setNames(diagnosis$diagnosands$`se(avg)`,
+                        diagnosis$diagnosands$design)
+  expect_true(is.na(se[["one"]]))
+  expect_gt(se[["many"]], 0)
+})
