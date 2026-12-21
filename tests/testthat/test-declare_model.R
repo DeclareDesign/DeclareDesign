@@ -226,3 +226,18 @@ test_that("a sampling step can supply its own data", {
     2L
   )
 })
+
+test_that("ID_label names the id column with or without handler = fabricate", {
+  default <- declare_model(N = 4, ID_label = "person", X = 1:4)()
+  explicit <- declare_model(N = 4, handler = fabricate, ID_label = "person",
+                            X = 1:4)()
+  expect_named(default, c("person", "X"))
+  expect_identical(default, explicit)
+})
+
+test_that("ID_label is not made a column by a sampling step", {
+  d <- tibble::tibble(ID = as.character(1:4), X = 1:4)
+  sampled <- declare_sampling(S = X > 2, ID_label = "s_id")(d)
+  expect_false("ID_label" %in% names(sampled))
+  expect_equal(sampled$X, 3:4)
+})

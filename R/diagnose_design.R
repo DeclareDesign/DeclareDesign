@@ -259,19 +259,55 @@ compute_diagnosands <- function(simulations_df, diagnosands, group_by_set) {
   tibble::as_tibble(out)
 }
 
+#' Tag each simulation row with its design and its bootstrap resampling unit
+#'
+#' The unit is the design's outermost draw column that it actually uses, or
+#' `sim_ID` for a flat design. A combined table carries the union of the
+#' designs' draw columns, so a column can be present and entirely `NA` for one
+#' design.
+#'
+#' @keywords internal
+#' @noRd
+add_bootstrap_units <- function(simulations_df, draw_cols) {
+  design <- if ("design" %in% names(simulations_df)) {
+    as.character(simulations_df$design)
+  } else {
+    rep("", nrow(simulations_df))
+  }
+  unit <- simulations_df$sim_ID
+  draw_cols <- intersect(draw_cols, names(simulations_df))
+  for (d in unique(design)) {
+    rows <- design == d
+    used <- draw_cols[purrr::map_lgl(draw_cols, function(col) {
+      any(!is.na(simulations_df[[col]][rows]))
+    })]
+    if (length(used) > 0) unit[rows] <- simulations_df[[used[1]]][rows]
+  }
+  simulations_df$.boot_design <- design
+  simulations_df$.boot_unit <- unit
+  simulations_df
+}
+
 #' Bootstrap standard errors for diagnosands
 #'
 #' Resamples the simulations table `B` times and recomputes diagnosands on each
 #' replicate to produce bootstrap standard errors.
 #'
-#' For flat simulations, the unit of resampling is `sim_ID`. For nested
-#' simulations (with `model_draw`, `assignment_draw`, etc.), the unit is the
-#' outermost draw column, so rows that share a population draw stay together.
-#' Resampling at `sim_ID` in the nested case is statistically wrong because
-#' rows within the same world are correlated.
+#' Each design is resampled on its own, since designs are simulated
+#' independently. For a flat design the unit of resampling is `sim_ID`. For a
+#' nested design (with `model_draw`, `assignment_draw`, etc.) it is that
+#' design's outermost draw column, so rows that share a population draw stay
+#' together; resampling at `sim_ID` there would ignore that rows within the
+#' same world are correlated. All estimators and inquiries of one unit are
+#' resampled together.
 #'
-#' For nested draws, resamples at the outermost draw level (cluster bootstrap)
-#' so that correlated within-world rows are always kept together.
+#' A single resampling key for the whole table, as before, broke when designs
+#' were combined: a flat design has no `model_draw`, so all of its rows shared
+#' one `NA` key and were drawn all together or not at all, which gave it a
+#' standard error of zero and left it out of some replicates.
+#'
+#' A design with fewer than two units is left out of the bootstrap, so its
+#' standard errors are `NA` rather than zero.
 #'
 #' Returns a list with `standard_errors` (one row per group, columns named
 #' `se(diagnosand)`) and `replicates` (one row per group per replicate), or
@@ -283,27 +319,30 @@ compute_diagnosands <- function(simulations_df, diagnosands, group_by_set) {
 bootstrap_diagnosands <- function(simulations_df, diagnosands, group_by_set,
                                    B, draw_cols = NULL) {
   if (!"sim_ID" %in% names(simulations_df)) return(NULL)
-  outer_draw <- if (length(draw_cols) > 0) draw_cols[1] else NULL
-  key_col <- outer_draw %||% "sim_ID"
-  if (!key_col %in% names(simulations_df)) return(NULL)
-  unit_ids <- unique(simulations_df[[key_col]])
-  if (length(unit_ids) < 2L) return(NULL)
+  keyed <- add_bootstrap_units(simulations_df, draw_cols)
+  units <- unique(keyed[c(".boot_design", ".boot_unit")])
+  units <- units[!is.na(units$.boot_unit), ]
+  units <- split(units$.boot_unit, factor(units$.boot_design,
+                                          levels = unique(units$.boot_design)))
+  units <- units[lengths(units) >= 2L]
+  if (length(units) == 0) return(NULL)
   diagnosand_names <- names(attr(diagnosands, "dots"))
 
   dots <- safe_diagnosand_dots(attr(diagnosands, "dots"))
 
-  # Stack all B resampled datasets with a .boot_id tag, then do ONE grouped
-  # summarize over the whole thing. This amortises dplyr's per-call NSE
-  # overhead across all replicates at once, about 5x faster than B separate
-  # summarize() calls.
-  all_boot <- purrr::map(seq_len(B), function(b) {
-    drawn  <- sample(unit_ids, length(unit_ids), replace = TRUE)
-    lookup <- stats::setNames(data.frame(drawn), key_col)
-    r <- dplyr::inner_join(simulations_df, lookup,
-                           by = key_col, relationship = "many-to-many")
-    r$bootstrap_id <- b
-    r
+  # Draw the units of all B replicates first, then attach the rows in one
+  # join, and do ONE grouped summarize over the stack. This amortises dplyr's
+  # per-call overhead across all replicates at once.
+  lookup <- purrr::map(seq_len(B), function(b) {
+    purrr::imap(units, function(ids, design) {
+      tibble::tibble(.boot_design = design,
+                     .boot_unit = sample(ids, length(ids), replace = TRUE),
+                     bootstrap_id = b)
+    }) |> dplyr::bind_rows()
   }) |> dplyr::bind_rows()
+  all_boot <- dplyr::inner_join(keyed, lookup,
+                                by = c(".boot_design", ".boot_unit"),
+                                relationship = "many-to-many")
 
   replicate_df <- all_boot |>
     dplyr::group_by(dplyr::across(dplyr::all_of(c(group_by_set, "bootstrap_id")))) |>

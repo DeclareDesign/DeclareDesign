@@ -182,3 +182,73 @@ test_that("three levels of nesting simulate", {
   sim <- simulate_design(design)
   expect_equal(max(sim$sim_ID), 3L * 2L * 4L)
 })
+
+test_that("nested draws match an estimate to the estimand with its own label", {
+  by_level <- function(data) {
+    tibble::tibble(level = c("A", "B"), value = data$X[1] + c(0, 10))
+  }
+  design <-
+    declare_model(N = 2, X = rnorm(1), draws = 2) +
+    declare_inquiry(handler = function(data, inquiry) {
+      dplyr::mutate(by_level(data), inquiry = inquiry, estimand = value,
+                    .keep = "unused")
+    }, inquiry = "Q") +
+    declare_assignment(Z = sample(0:1), draws = 3) +
+    declare_estimator(handler = function(data) {
+      dplyr::rename(by_level(data), estimate = value)
+    }, inquiry = "Q")
+  sim <- simulate_design(design)
+
+  expect_true("level" %in% attr(sim, "matched_on"))
+  expect_equal(nrow(sim), 2L * 3L * 2L)
+  expect_equal(sim$estimate, sim$estimand)
+  expect_equal(dplyr::count(sim, level)$n, c(6L, 6L))
+
+  diagnosis <- diagnose_design(
+    dplyr::group_by(sim, level),
+    diagnosands = declare_diagnosands(bias = mean(estimate - estimand)),
+    bootstrap_sims = 0
+  )
+  expect_equal(diagnosis$diagnosands$bias, c(0, 0))
+  expect_equal(diagnosis$diagnosands$n_sims, c(6L, 6L))
+})
+
+test_that("nested draws keep an inquiry no estimator targets", {
+  design <-
+    declare_model(N = 20, U = rnorm(N), potential_outcomes(Y ~ U + Z),
+                  draws = 3) +
+    declare_inquiry(ATE = mean(Y_Z_1 - Y_Z_0), other = mean(Y_Z_1)) +
+    declare_assignment(Z = complete_ra(N), draws = 2) +
+    declare_measurement(Y = reveal_outcomes(Y ~ Z)) +
+    declare_estimator(Y ~ Z, inquiry = "ATE")
+  sim <- simulate_design(design)
+
+  other <- dplyr::filter(sim, inquiry == "other")
+  expect_equal(nrow(other), 3L)
+  expect_true(all(is.na(other$estimator)))
+  expect_equal(nrow(dplyr::filter(sim, inquiry == "ATE")), 3L * 2L)
+
+  diagnosis <- diagnose_design(sim, bootstrap_sims = 0)$diagnosands
+  expect_setequal(diagnosis$inquiry, c("ATE", "other"))
+  expect_equal(diagnosis$n_sims[diagnosis$inquiry == "other"], 3L)
+})
+
+test_that("nested draws warn when the match multiplies rows", {
+  design <-
+    declare_model(N = 2, draws = 2) +
+    declare_inquiry(handler = tibble::tibble, inquiry = "Q",
+                    level = c("A", "A", "B"), estimand = c(0, 1, 10)) +
+    declare_estimator(handler = function(data) {
+      data.frame(level = c("A", "A", "B"), estimate = c(0, 1, 10))
+    }, inquiry = "Q")
+  expect_warning(simulate_design(design), "multiplied the rows")
+})
+
+test_that("nested draws warn when an estimator names a missing inquiry", {
+  design <-
+    declare_model(N = 2, X = rnorm(N), draws = 2) +
+    declare_inquiry(mu = mean(X)) +
+    declare_estimator(handler = function(data) data.frame(estimate = 1),
+                      inquiry = "typo_inquiry_nested")
+  expect_warning(simulate_design(design), "no inquiry step produced")
+})
